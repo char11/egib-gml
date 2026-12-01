@@ -257,9 +257,10 @@ button:focus-visible {
   background-color: var(--accent-soft);
 }
 
-/* Karty udziałów we własności/władaniu: klikalna zawartość nie maluje
-   własnego tła - podświetla się cały kafelek. */
-#main-wrapper .grid-container-owners .cursor-pointer:hover {
+/* Karty udziałów we własności/władaniu: klikalna zawartość lewej karty
+   nie maluje własnego tła - podświetla się cały kafelek. Linki w prawej
+   karcie podświetlają się tak samo jak pozostałe linki. */
+#main-wrapper .grid-container-owners > .grid-item > .cursor-pointer.expanded:hover {
   background-color: transparent;
   box-shadow: none;
 }
@@ -553,7 +554,7 @@ button:focus-visible {
 }
 
 #map-back-button {
-  font-family: Lato, "OpenSans", sans-serif;
+  font-family: "OpenSans", sans-serif;
 }
 
 .map-back-arrow {
@@ -633,6 +634,7 @@ button:focus-visible {
   font-family: OpenSansCondensed;
   width: 100%;
   padding: 0 24px;
+  box-sizing: border-box;
   text-align: center;
   line-height: 1.45;
 }

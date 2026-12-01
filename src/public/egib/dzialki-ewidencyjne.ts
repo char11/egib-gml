@@ -3,7 +3,7 @@ import { getLokaleIds } from "./budynki";
 import { getAdresNieruchomosci, getArea, getDokWlasnosciKW, getIdPunktuGranicznego, getOgolnyObiekt, sortPunktyGraniczne } from "./common-functions";
 import { getDokument } from "./dokumenty";
 import { egbFeatures, htmlIDs } from "./features";
-import { getWlasnosciWladania } from "./udzialy";
+import { getWlasnosciWladania, hasWlasnosciWladania } from "./udzialy";
 import { EGB_OFU, EGB_OZU } from "./kontury-uzytku-gruntowego";
 import { getJE } from "./obreby-ewidencyjne";
 import { getOperatTechniczny } from "./operaty";
@@ -274,6 +274,23 @@ function getIdBudynkuLokale(obj: EGB_BudynekType) {
 	return ret;
 }
 
+function hasBudynki(id: string) {
+	for (const obj of egbFeatures.budynki.values()) {
+		if (obj.dzialkaZabudowana) {
+			if (Array.isArray(obj.dzialkaZabudowana)) {
+				for (const key of obj.dzialkaZabudowana) {
+					if (key?._attributes?.href === id) {
+						return true;
+					}
+				}
+			} else if (obj.dzialkaZabudowana._attributes.href === id) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 function getBudynki(id: string) {
 	let tmp = "";
 	for (const obj of egbFeatures.budynki.values()) {
@@ -325,25 +342,28 @@ export function pokazDzialkeEwidencyjna(id: string) {
 
 			//------------------------------------------------
 
-			div = document.createElement("div");
-			div.innerHTML = '<div class="cursor-pointer item-italic">Pokaż udziały, budynki, lokale...</div>';
-			div.addEventListener("click", function onClick(e) {
-				let div = e.target as HTMLElement;
-				div.classList.remove("cursor-pointer");
-				div.classList.remove("item-italic");
-				let html = "";
-				if (obj.JRG2) {
-					html += getWlasnosciWladania(obj.JRG2._attributes.href);
-					html += "<br>";
-				}
-				html += getBudynki(obj._attributes.id);
-				//html += getEGBZmiany(obj);
-				//html += "<br>";
-				//html += getEGBDokumentyOperaty(obj);
-				div.innerHTML = html;
-				this.removeEventListener("click", onClick);
-			});
-			wrapper.appendChild(div);
+			const hasDetails = (obj.JRG2 ? hasWlasnosciWladania(obj.JRG2._attributes.href) : false) || hasBudynki(obj._attributes.id);
+			if (hasDetails) {
+				div = document.createElement("div");
+				div.innerHTML = '<div class="cursor-pointer item-italic">Pokaż udziały, budynki, lokale...</div>';
+				div.addEventListener("click", function onClick(e) {
+					let div = e.target as HTMLElement;
+					div.classList.remove("cursor-pointer");
+					div.classList.remove("item-italic");
+					let html = "";
+					if (obj.JRG2) {
+						html += getWlasnosciWladania(obj.JRG2._attributes.href);
+						html += "<br>";
+					}
+					html += getBudynki(obj._attributes.id);
+					//html += getEGBZmiany(obj);
+					//html += "<br>";
+					//html += getEGBDokumentyOperaty(obj);
+					div.innerHTML = html;
+					this.removeEventListener("click", onClick);
+				});
+				wrapper.appendChild(div);
+			}
 		}
 	}
 }

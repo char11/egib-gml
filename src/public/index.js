@@ -38445,6 +38445,202 @@ function pokazBlokBudynku(id) {
   }
 }
 
+// public/egib/posiadanie.ts
+var kindOrder = {
+  JRG: 0,
+  JRB: 1,
+  JRL: 2
+};
+function getPosiadanieRows(id) {
+  const rows = [];
+  for (const obj of egbFeatures.udzialyWeWlasnosci.values()) {
+    if (obj.podmiotUdzialuWlasnosci?._attributes?.href !== id) {
+      continue;
+    }
+    const przedmiot = obj.przedmiotUdzialuWlasnosci?._attributes?.href;
+    if (!przedmiot) {
+      continue;
+    }
+    const row = getPosiadanieRow("uw" /* iUdzialWeWlasnosci */ + obj._attributes.id, przedmiot, getPrawo(obj.rodzajPrawa, EGB_RodzajPrawa), obj.licznikUlamkaOkreslajacegoWartoscUdzialu, obj.mianownikUlamkaOkreslajacegoWartoscUdzialu);
+    if (row) {
+      rows.push(row);
+    }
+  }
+  for (const obj of egbFeatures.udzialyWeWladaniu.values()) {
+    if (obj.podmiotUdzialuWeWladaniu?._attributes?.href !== id) {
+      continue;
+    }
+    const przedmiot = obj.przedmiotUdzialuWladania?._attributes?.href;
+    if (!przedmiot) {
+      continue;
+    }
+    const row = getPosiadanieRow("ul" /* iUdzialWeWladaniu */ + obj._attributes.id, przedmiot, getPrawo(obj.rodzajWladania, EGB_RodzajWladania), obj.licznikUlamkaOkreslajacegoWartoscUdzialu, obj.mianownikUlamkaOkreslajacegoWartoscUdzialu);
+    if (row) {
+      rows.push(row);
+    }
+  }
+  rows.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || a.przedmiotNazwa.localeCompare(b.przedmiotNazwa, "pl") || a.prawo.localeCompare(b.prawo, "pl"));
+  return rows;
+}
+function getPosiadanieRow(udzialFeatureId, przedmiot, prawo, licznik, mianownik) {
+  const jrg = egbFeatures.jednostkiRejestroweGruntow.get(przedmiot);
+  if (jrg) {
+    return {
+      kind: "JRG",
+      udzialFeatureId,
+      prawo,
+      licznik: licznik ?? "",
+      mianownik: mianownik ?? "",
+      przedmiotFeatureId: "rg" /* iJednostkaRejestrowaGruntow */ + jrg._attributes.id,
+      przedmiotNazwa: jrg.idJednostkiRejestrowej ?? "",
+      nieruchomosciLabel: "Działki:",
+      nieruchomosci: getDzialki(przedmiot)
+    };
+  }
+  const jrb = egbFeatures.jednostkiRejestroweBudynkow.get(przedmiot);
+  if (jrb) {
+    return {
+      kind: "JRB",
+      udzialFeatureId,
+      prawo,
+      licznik: licznik ?? "",
+      mianownik: mianownik ?? "",
+      przedmiotFeatureId: "rb" /* iJednostkaRejestrowaBudynkow */ + jrb._attributes.id,
+      przedmiotNazwa: jrb.idJednostkiRejestrowej ?? "",
+      nieruchomosciLabel: "Budynki:",
+      nieruchomosci: getBudynki(przedmiot)
+    };
+  }
+  const jrl = egbFeatures.jednostkiRejestroweLokali.get(przedmiot);
+  if (jrl) {
+    return {
+      kind: "JRL",
+      udzialFeatureId,
+      prawo,
+      licznik: licznik ?? "",
+      mianownik: mianownik ?? "",
+      przedmiotFeatureId: "rl" /* iJednostkaRejestrowaLokali */ + jrl._attributes.id,
+      przedmiotNazwa: jrl.idJednostkiRejestrowej ?? "",
+      nieruchomosciLabel: "Lokale:",
+      nieruchomosci: getLokale(przedmiot)
+    };
+  }
+  return null;
+}
+function getPrawo(kod, slownik) {
+  if (!kod) {
+    return "";
+  }
+  return slownik[kod] ?? "";
+}
+function getDzialki(id) {
+  const ret = [];
+  for (const obj of egbFeatures.dzialkiEwidencyjne.values()) {
+    if (obj.JRG2?._attributes?.href === id && obj.idDzialki) {
+      ret.push({
+        featureId: "de" /* iDzialkaEwidencyjna */ + obj._attributes.id,
+        nazwa: obj.idDzialki
+      });
+    }
+  }
+  return sortUniqueNieruchomosci(ret);
+}
+function getBudynki(id) {
+  const ret = [];
+  for (const obj of egbFeatures.budynki.values()) {
+    if (obj.JRBdlaBudynku?._attributes?.href === id && obj.idBudynku) {
+      ret.push({
+        featureId: "bu" /* iBudynek */ + obj._attributes.id,
+        nazwa: obj.idBudynku
+      });
+    }
+  }
+  return sortUniqueNieruchomosci(ret);
+}
+function getLokale(id) {
+  const ret = [];
+  for (const obj of egbFeatures.lokaleSamodzielne.values()) {
+    if (obj.JRdlaLokalu?._attributes?.href === id && obj.idLokalu) {
+      ret.push({
+        featureId: "ls" /* iLokalSamodzielny */ + obj._attributes.id,
+        nazwa: obj.idLokalu
+      });
+    }
+  }
+  return sortUniqueNieruchomosci(ret);
+}
+function sortUniqueNieruchomosci(items) {
+  const unique = new Map;
+  for (const item of items) {
+    unique.set(item.nazwa, item);
+  }
+  return [...unique.values()].sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl"));
+}
+function getUdzialHtml(row) {
+  if (row.licznik && row.mianownik) {
+    return "<sup>" + row.licznik + "</sup>/<sub>" + row.mianownik + "</sub>";
+  }
+  return '<span class="error-inline">Brak wielkości udziału</span>';
+}
+function getPosiadanieHtml(rows) {
+  if (rows.length === 0) {
+    return '<div class="error">Brak posiadania</div>';
+  }
+  let ret = '<div class="item-bold">Posiadanie:</div>';
+  ret += '<div class="grid-container-owners">';
+  for (const row of rows) {
+    ret += '<div class="grid-item">';
+    ret += '<div class="cursor-pointer expanded" id="' + row.udzialFeatureId + '" onclick="showEgbFeature(this.id)">';
+    ret += '<div><span class="item">Rodzaj prawa: </span>';
+    if (row.prawo) {
+      ret += row.prawo;
+    } else {
+      ret += '<span class="error-inline">Brak rodzaju prawa</span>';
+    }
+    ret += "</div>";
+    ret += '<div><span class="item">Udział: </span>' + getUdzialHtml(row) + "</div>";
+    ret += "</div>";
+    ret += "</div>";
+    ret += '<div class="grid-item">';
+    ret += '<div><span class="item">Jednostka rejestrowa: </span>';
+    if (row.przedmiotNazwa) {
+      ret += '<span class="cursor-pointer" id="' + row.przedmiotFeatureId + '" onclick="showEgbFeature(this.id)">' + row.przedmiotNazwa + "</span>";
+    } else {
+      ret += '<span class="error-inline">Brak identyfikatora jednostki rejestrowej</span>';
+    }
+    ret += "</div>";
+    if (row.nieruchomosci.length > 0) {
+      ret += '<div><span class="item">' + row.nieruchomosciLabel + "</span>";
+      ret += '<div class="div-scroll">';
+      for (const nieruchomosc of row.nieruchomosci) {
+        ret += '<div class="cursor-pointer" id="' + nieruchomosc.featureId + '" onclick="showEgbFeature(this.id)">' + nieruchomosc.nazwa + "</div>";
+      }
+      ret += "</div></div>";
+    } else {
+      ret += '<div class="error">Brak nieruchomości</div>';
+    }
+    ret += "</div>";
+  }
+  ret += "</div>";
+  return ret;
+}
+function appendPosiadanie(wrapper, id) {
+  const rows = getPosiadanieRows(id);
+  if (rows.length === 0) {
+    return;
+  }
+  const div = document.createElement("div");
+  div.innerHTML = '<div class="cursor-pointer item-italic">Pokaż posiadanie…</div>';
+  div.addEventListener("click", function onClick(e) {
+    const target = e.target;
+    target.classList.remove("cursor-pointer");
+    target.classList.remove("item-italic");
+    target.innerHTML = getPosiadanieHtml(rows);
+    div.removeEventListener("click", onClick);
+  });
+  wrapper.appendChild(div);
+}
+
 // public/egib/osoby-fizyczne.ts
 var EGB_Plec = {
   "1": "męska",
@@ -38575,6 +38771,7 @@ function pokazOsobeFizyczna(id) {
       const div = document.createElement("div");
       div.innerHTML = html;
       wrapper.appendChild(div);
+      appendPosiadanie(wrapper, id);
     }
   }
 }
@@ -38664,6 +38861,7 @@ function pokazInstytucje(id) {
       const div = document.createElement("div");
       div.innerHTML = html;
       wrapper.appendChild(div);
+      appendPosiadanie(wrapper, id);
     }
   }
 }
@@ -38737,6 +38935,7 @@ function pokazMalzenstwo(id) {
       const div = document.createElement("div");
       div.innerHTML = html;
       wrapper.appendChild(div);
+      appendPosiadanie(wrapper, id);
     }
   }
 }
@@ -38859,6 +39058,7 @@ function pokazPodmiotGrupowy(id) {
       const div = document.createElement("div");
       div.innerHTML = html;
       wrapper.appendChild(div);
+      appendPosiadanie(wrapper, id);
     }
   }
 }
@@ -38973,6 +39173,7 @@ function pokazWspolnoteGruntowa(id) {
       const div = document.createElement("div");
       div.innerHTML = html;
       wrapper.appendChild(div);
+      appendPosiadanie(wrapper, id);
     }
   }
 }
@@ -39597,6 +39798,19 @@ function getWlasnosciWladania(id) {
   }
   return ret;
 }
+function hasWlasnosciWladania(id) {
+  for (const obj of egbFeatures.udzialyWeWlasnosci.values()) {
+    if (obj.przedmiotUdzialuWlasnosci?._attributes?.href === id) {
+      return true;
+    }
+  }
+  for (const obj of egbFeatures.udzialyWeWladaniu.values()) {
+    if (obj.przedmiotUdzialuWladania?._attributes?.href === id) {
+      return true;
+    }
+  }
+  return false;
+}
 function getPodmiotSkr(id) {
   let ret = "";
   if (egbFeatures.osobyFizyczne.has(id)) {
@@ -39800,7 +40014,15 @@ function getLokaleIds(id) {
   }
   return ret;
 }
-function getLokale(id) {
+function hasLokale(id) {
+  for (const obj of egbFeatures.lokaleSamodzielne.values()) {
+    if (obj.budynekZWyodrebnionymLokalem?._attributes?.href === id) {
+      return true;
+    }
+  }
+  return false;
+}
+function getLokale2(id) {
   let tmp = "";
   for (const obj of egbFeatures.lokaleSamodzielne.values()) {
     if (obj.budynekZWyodrebnionymLokalem) {
@@ -39822,6 +40044,14 @@ function getLokale(id) {
   let ret = '<div class="item-bold">Lokale:</div>';
   ret += '<div class="grid-container grid-container-items">' + tmp + "</div>";
   return ret;
+}
+function hasObiektyZwiazaneZBudynkiem(id) {
+  for (const obj of egbFeatures.obiektyTrwaleZwiazaneZBudynkiem.values()) {
+    if (obj.budynekZElementamiZwiazanymi?._attributes?.href === id) {
+      return true;
+    }
+  }
+  return false;
 }
 function getObiektyZwiazaneZBudynkiem(id) {
   let tmp = "";
@@ -39871,23 +40101,26 @@ function pokazBudynek(id) {
       let div = document.createElement("div");
       div.innerHTML = html;
       wrapper.appendChild(div);
-      div = document.createElement("div");
-      div.innerHTML = '<div class="cursor-pointer item-italic">Pokaż udziały, lokale, obiekty trwale związane z budynkiem...</div>';
-      div.addEventListener("click", function onClick(e) {
-        let div = e.target;
-        div.classList.remove("cursor-pointer");
-        div.classList.remove("item-italic");
-        let html = "";
-        if (obj.JRBdlaBudynku) {
-          html += getWlasnosciWladania(obj.JRBdlaBudynku._attributes.href);
-          html += "<br>";
-        }
-        html += getLokale(obj._attributes.id);
-        html += getObiektyZwiazaneZBudynkiem(obj._attributes.id);
-        div.innerHTML = html;
-        this.removeEventListener("click", onClick);
-      });
-      wrapper.appendChild(div);
+      const hasDetails = (obj.JRBdlaBudynku ? hasWlasnosciWladania(obj.JRBdlaBudynku._attributes.href) : false) || hasLokale(obj._attributes.id) || hasObiektyZwiazaneZBudynkiem(obj._attributes.id);
+      if (hasDetails) {
+        div = document.createElement("div");
+        div.innerHTML = '<div class="cursor-pointer item-italic">Pokaż udziały, lokale, obiekty trwale związane z budynkiem...</div>';
+        div.addEventListener("click", function onClick(e) {
+          let div = e.target;
+          div.classList.remove("cursor-pointer");
+          div.classList.remove("item-italic");
+          let html = "";
+          if (obj.JRBdlaBudynku) {
+            html += getWlasnosciWladania(obj.JRBdlaBudynku._attributes.href);
+            html += "<br>";
+          }
+          html += getLokale2(obj._attributes.id);
+          html += getObiektyZwiazaneZBudynkiem(obj._attributes.id);
+          div.innerHTML = html;
+          this.removeEventListener("click", onClick);
+        });
+        wrapper.appendChild(div);
+      }
     }
   }
 }
@@ -42340,7 +42573,23 @@ function getIdBudynkuLokale(obj) {
   ret += "</div>";
   return ret;
 }
-function getBudynki(id) {
+function hasBudynki(id) {
+  for (const obj of egbFeatures.budynki.values()) {
+    if (obj.dzialkaZabudowana) {
+      if (Array.isArray(obj.dzialkaZabudowana)) {
+        for (const key of obj.dzialkaZabudowana) {
+          if (key?._attributes?.href === id) {
+            return true;
+          }
+        }
+      } else if (obj.dzialkaZabudowana._attributes.href === id) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function getBudynki2(id) {
   let tmp = "";
   for (const obj of egbFeatures.budynki.values()) {
     if (obj.dzialkaZabudowana) {
@@ -42385,22 +42634,25 @@ function pokazDzialkeEwidencyjna(id) {
       let div = document.createElement("div");
       div.innerHTML = html;
       wrapper.appendChild(div);
-      div = document.createElement("div");
-      div.innerHTML = '<div class="cursor-pointer item-italic">Pokaż udziały, budynki, lokale...</div>';
-      div.addEventListener("click", function onClick(e) {
-        let div = e.target;
-        div.classList.remove("cursor-pointer");
-        div.classList.remove("item-italic");
-        let html = "";
-        if (obj.JRG2) {
-          html += getWlasnosciWladania(obj.JRG2._attributes.href);
-          html += "<br>";
-        }
-        html += getBudynki(obj._attributes.id);
-        div.innerHTML = html;
-        this.removeEventListener("click", onClick);
-      });
-      wrapper.appendChild(div);
+      const hasDetails = (obj.JRG2 ? hasWlasnosciWladania(obj.JRG2._attributes.href) : false) || hasBudynki(obj._attributes.id);
+      if (hasDetails) {
+        div = document.createElement("div");
+        div.innerHTML = '<div class="cursor-pointer item-italic">Pokaż udziały, budynki, lokale...</div>';
+        div.addEventListener("click", function onClick(e) {
+          let div = e.target;
+          div.classList.remove("cursor-pointer");
+          div.classList.remove("item-italic");
+          let html = "";
+          if (obj.JRG2) {
+            html += getWlasnosciWladania(obj.JRG2._attributes.href);
+            html += "<br>";
+          }
+          html += getBudynki2(obj._attributes.id);
+          div.innerHTML = html;
+          this.removeEventListener("click", onClick);
+        });
+        wrapper.appendChild(div);
+      }
     }
   }
 }
@@ -62633,7 +62885,7 @@ function pdfGetDzialkiBudynkiLokale(obj) {
 }
 
 // public/pdf/posiadanie.ts
-var kindOrder = {
+var kindOrder2 = {
   JRG: 0,
   JRB: 1,
   JRL: 2
@@ -62802,7 +63054,7 @@ function pdfGetPosiadanie(id) {
       rows.push(row);
     }
   }
-  rows.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || a.id.localeCompare(b.id, "pl") || a.prawo.localeCompare(b.prawo, "pl"));
+  rows.sort((a, b) => kindOrder2[a.kind] - kindOrder2[b.kind] || a.id.localeCompare(b.id, "pl") || a.prawo.localeCompare(b.prawo, "pl"));
   return rows.map((row) => [row.id, row.udzial, row.prawo, row.nieruchomosci.join(`
 `)]);
 }

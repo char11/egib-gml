@@ -4,6 +4,7 @@ import { getInstytucjaSkr } from "./instytucje";
 import { EGB_StatusPodmiotuEwid } from "./udzialy";
 import { getMalzenstwoSkr } from "./malzenstwa";
 import { getOsobaSkr } from "./osoby-fizyczne";
+import { appendPosiadanie } from "./posiadanie";
 import { showReportButton } from "../ui/ui";
 
 export function getWspolnotaGruntowaSkr(id: string) {
@@ -167,6 +168,7 @@ export function pokazWspolnoteGruntowa(id: string) {
 			const div = document.createElement("div");
 			div.innerHTML = html;
 			wrapper.appendChild(div);
+			appendPosiadanie(wrapper, id);
 		}
 	}
 }

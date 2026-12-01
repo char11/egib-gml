@@ -2,6 +2,7 @@ import { getOgolnyObiekt } from "./common-functions";
 import { egbFeatures, htmlIDs } from "./features";
 import { EGB_StatusPodmiotuEwid } from "./udzialy";
 import { getOsobaSkr } from "./osoby-fizyczne";
+import { appendPosiadanie } from "./posiadanie";
 import { showReportButton } from "../ui/ui";
 
 export function getMalzenstwoSkr(id: string) {
@@ -89,6 +90,7 @@ export function pokazMalzenstwo(id: string) {
 			const div = document.createElement("div");
 			div.innerHTML = html;
 			wrapper.appendChild(div);
+			appendPosiadanie(wrapper, id);
 		}
 	}
 }

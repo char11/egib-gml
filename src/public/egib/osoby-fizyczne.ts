@@ -2,6 +2,7 @@ import { getAdresPodmiotuSkr } from "./adresy-podmiotu";
 import { getOgolnyObiekt } from "./common-functions";
 import { egbFeatures, htmlIDs } from "./features";
 import { EGB_StatusPodmiotuEwid } from "./udzialy";
+import { appendPosiadanie } from "./posiadanie";
 import { showReportButton } from "../ui/ui";
 
 export const EGB_Plec: { [key: string]: string } = {
@@ -159,6 +160,7 @@ export function pokazOsobeFizyczna(id: string) {
 			const div = document.createElement("div");
 			div.innerHTML = html;
 			wrapper.appendChild(div);
+			appendPosiadanie(wrapper, id);
 		}
 	}
 }

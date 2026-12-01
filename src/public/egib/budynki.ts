@@ -1,7 +1,7 @@
 import { showOnMapButton } from "../ui/ui";
 import { getAdresNieruchomosci, getArea, getDokWlasnosciKW, getOgolnyObiekt } from "./common-functions";
 import { egbFeatures, htmlIDs } from "./features";
-import { getWlasnosciWladania } from "./udzialy";
+import { getWlasnosciWladania, hasWlasnosciWladania } from "./udzialy";
 import { EGB_RodzajObiektu } from "./obiekty-trwale-zwiazane-z-budynkiem";
 
 export const EGB_RodzajWgKST: { [key: string]: string } = {
@@ -194,6 +194,15 @@ export function getLokaleIds(id: string) {
 	return ret;
 }
 
+function hasLokale(id: string) {
+	for (const obj of egbFeatures.lokaleSamodzielne.values()) {
+		if (obj.budynekZWyodrebnionymLokalem?._attributes?.href === id) {
+			return true;
+		}
+	}
+	return false;
+}
+
 function getLokale(id: string) {
 	let tmp = "";
 	for (const obj of egbFeatures.lokaleSamodzielne.values()) {
@@ -216,6 +225,15 @@ function getLokale(id: string) {
 	let ret = '<div class="item-bold">Lokale:</div>';
 	ret += '<div class="grid-container grid-container-items">' + tmp + "</div>";
 	return ret;
+}
+
+function hasObiektyZwiazaneZBudynkiem(id: string) {
+	for (const obj of egbFeatures.obiektyTrwaleZwiazaneZBudynkiem.values()) {
+		if (obj.budynekZElementamiZwiazanymi?._attributes?.href === id) {
+			return true;
+		}
+	}
+	return false;
 }
 
 function getObiektyZwiazaneZBudynkiem(id: string) {
@@ -272,24 +290,30 @@ export function pokazBudynek(id: string) {
 
 			//------------------------------------
 
-			div = document.createElement("div");
-			div.innerHTML = '<div class="cursor-pointer item-italic">Pokaż udziały, lokale, obiekty trwale związane z budynkiem...</div>';
-			div.addEventListener("click", function onClick(e) {
-				let div = e.target as HTMLElement;
-				div.classList.remove("cursor-pointer");
-				div.classList.remove("item-italic");
-				let html = "";
-				if (obj.JRBdlaBudynku) {
-					html += getWlasnosciWladania(obj.JRBdlaBudynku._attributes.href);
-					html += "<br>";
-				}
-				html += getLokale(obj._attributes.id);
-				//html += "<br>";
-				html += getObiektyZwiazaneZBudynkiem(obj._attributes.id);
-				div.innerHTML = html;
-				this.removeEventListener("click", onClick);
-			});
-			wrapper.appendChild(div);
+			const hasDetails =
+				(obj.JRBdlaBudynku ? hasWlasnosciWladania(obj.JRBdlaBudynku._attributes.href) : false) ||
+				hasLokale(obj._attributes.id) ||
+				hasObiektyZwiazaneZBudynkiem(obj._attributes.id);
+			if (hasDetails) {
+				div = document.createElement("div");
+				div.innerHTML = '<div class="cursor-pointer item-italic">Pokaż udziały, lokale, obiekty trwale związane z budynkiem...</div>';
+				div.addEventListener("click", function onClick(e) {
+					let div = e.target as HTMLElement;
+					div.classList.remove("cursor-pointer");
+					div.classList.remove("item-italic");
+					let html = "";
+					if (obj.JRBdlaBudynku) {
+						html += getWlasnosciWladania(obj.JRBdlaBudynku._attributes.href);
+						html += "<br>";
+					}
+					html += getLokale(obj._attributes.id);
+					//html += "<br>";
+					html += getObiektyZwiazaneZBudynkiem(obj._attributes.id);
+					div.innerHTML = html;
+					this.removeEventListener("click", onClick);
+				});
+				wrapper.appendChild(div);
+			}
 		}
 	}
 }

@@ -732,6 +732,20 @@ export function getWlasnosciWladania(id: string) {
 	return ret;
 }
 
+export function hasWlasnosciWladania(id: string) {
+	for (const obj of egbFeatures.udzialyWeWlasnosci.values()) {
+		if (obj.przedmiotUdzialuWlasnosci?._attributes?.href === id) {
+			return true;
+		}
+	}
+	for (const obj of egbFeatures.udzialyWeWladaniu.values()) {
+		if (obj.przedmiotUdzialuWladania?._attributes?.href === id) {
+			return true;
+		}
+	}
+	return false;
+}
+
 export function getPodmiotSkr(id: string) {
 	let ret = "";
 	if (egbFeatures.osobyFizyczne.has(id)) {
