@@ -28,6 +28,7 @@
   --text: hsl(30, 15%, 18%);
   --accent: hsl(24, 62%, 42%);
   --accent-soft: hsla(24, 62%, 42%, 0.12);
+  --accent-soft-strong: hsla(24, 62%, 42%, 0.2);
   --radius: 8px;
   --shadow-card:
     0 1px 2px hsla(30, 30%, 15%, 0.18),
@@ -490,9 +491,14 @@ button:focus-visible {
   transition: background-color 260ms ease;
 }
 
-.select-features-option:hover,
+/* Wybrana opcja ma ciemniejsze tło, a hover każdego wiersza - także wybranego -
+   daje ten sam, jeszcze ciemniejszy odcień. */
 .select-features-option[aria-selected="true"] {
   background-color: var(--accent-soft);
+}
+
+.select-features-option:hover {
+  background-color: var(--accent-soft-strong);
   border-color: transparent;
   box-shadow: none;
 }
