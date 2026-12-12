@@ -3,6 +3,7 @@ import { getGrupaRejestrowa, getWlasnosciWladania } from "./udzialy";
 import { egbFeatures, htmlIDs } from "./features";
 import { getJE } from "./obreby-ewidencyjne";
 import { getOE } from "./dzialki-ewidencyjne";
+import { showOnMapButton } from "../ui/ui";
 
 function getIdLokalizacja(obj: EGB_JednostkaRejestrowaBudynkowType) {
 	let ret = '<div class="div-title">';
@@ -53,21 +54,27 @@ function getJRGZwiazanaZJRB(obj: EGB_JednostkaRejestrowaBudynkowType) {
 	return ret;
 }
 
-function getJRBBudynki(id: string) {
+export function getBudynkiJRB(id: string) {
+	const ret: EGB_BudynekType[] = [];
+	for (const obj of egbFeatures.budynki.values()) {
+		if (obj.JRBdlaBudynku && obj.JRBdlaBudynku._attributes.href === id) {
+			ret.push(obj);
+		}
+	}
+	return ret;
+}
+
+function getJRBBudynki(budynki: EGB_BudynekType[]) {
 	let ret = '<div><div class="item">Budynki:</div><div class="div-scroll">';
 	let tmp = "";
-	for (const obj of egbFeatures.budynki.values()) {
-		if (obj.JRBdlaBudynku) {
-			if (obj.JRBdlaBudynku._attributes.href === id) {
-				tmp += '<div class="cursor-pointer" id="' + htmlIDs.iBudynek + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
-				if (obj.idBudynku) {
-					tmp += obj.idBudynku.split(".").pop();
-				} else {
-					tmp += '<span class="error-inline">Brak identyfikatora budynku</span>';
-				}
-				tmp += "</div>";
-			}
+	for (const obj of budynki) {
+		tmp += '<div class="cursor-pointer" id="' + htmlIDs.iBudynek + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
+		if (obj.idBudynku) {
+			tmp += obj.idBudynku.split(".").pop();
+		} else {
+			tmp += '<span class="error-inline">Brak identyfikatora budynku</span>';
 		}
+		tmp += "</div>";
 	}
 	if (tmp) {
 		ret += tmp;
@@ -81,6 +88,10 @@ function getJRBBudynki(id: string) {
 export function pokazJRB(id: string) {
 	const obj = egbFeatures.jednostkiRejestroweBudynkow.get(id);
 	if (obj) {
+		const budynki = getBudynkiJRB(obj._attributes.id);
+		if (budynki.some((budynek) => budynek.geometria)) {
+			showOnMapButton();
+		}
 		const wrapper = document.getElementById("main-wrapper");
 		if (wrapper) {
 			let html = getIdLokalizacja(obj);
@@ -88,7 +99,7 @@ export function pokazJRB(id: string) {
 			html += getOgolnyObiekt(obj);
 			html += getGrupaRejestrowa(obj);
 			html += getJRGZwiazanaZJRB(obj);
-			html += getJRBBudynki(obj._attributes.id);
+			html += getJRBBudynki(budynki);
 
 			html += "</div>";
 

@@ -37841,7 +37841,7 @@ function getAdresPodmiotuSkr(id) {
       ret += "/" + obj.numerLokalu;
     }
   } else {
-    ret += '<span class="error-inline">Brak adresu podmiotu o podanym gml id</span>';
+    ret += '<span class="error-inline">Brak adresu zameldowanie o podanym gml id</span>';
   }
   return ret;
 }
@@ -37900,6 +37900,65 @@ function pokazAdresPodmiotu(id) {
       wrapper.appendChild(div);
     }
   }
+}
+
+// public/egib/schema-compat.ts
+var ADRESY_OSOBY_FIZYCZNEJ = ["adresZameldowania", "adresOsobyFizycznej", "adresPodmiotu"];
+var ADRESY_KORESPONDENCYJNE_OSOBY_FIZYCZNEJ = ["adresStalegoPobytu", "adresKorespondencyjnyOF"];
+var ADRESY_JEDNOSTKI = ["adresSiedziby", "adresInstytucji", "adresPodmiotuGrupowego", "adresPodmiotu"];
+var ADRESY_KORESPONDENCYJNE_JEDNOSTKI = ["adresKorespondencyjnyI", "adresKorespondencyjnyPG"];
+function collectRefs(value, out) {
+  if (!value || typeof value !== "object")
+    return;
+  if (Array.isArray(value)) {
+    for (const item of value)
+      collectRefs(item, out);
+    return;
+  }
+  const attributes = value._attributes;
+  if (attributes?.href) {
+    out.push({ _attributes: { href: attributes.href, type: attributes.type } });
+    return;
+  }
+  const before = out.length;
+  for (const key of Object.keys(value)) {
+    if (key === "_attributes")
+      continue;
+    collectRefs(value[key], out);
+  }
+  if (out.length === before && attributes?.id) {
+    out.push({ _attributes: { href: attributes.id } });
+  }
+}
+function getRefs(value) {
+  const refs = [];
+  collectRefs(value, refs);
+  return refs;
+}
+function getFieldRefs(obj, ...names) {
+  const refs = [];
+  for (const name of names) {
+    if (!obj || typeof obj !== "object")
+      continue;
+    refs.push(...getRefs(obj[name]));
+  }
+  const seen = new Set;
+  return refs.filter((ref) => {
+    const id = ref._attributes?.href;
+    if (!id || seen.has(id))
+      return false;
+    seen.add(id);
+    return true;
+  });
+}
+function getFieldRef(obj, ...names) {
+  return getFieldRefs(obj, ...names)[0];
+}
+function getRefId(ref) {
+  return ref?._attributes?.href ?? "";
+}
+function getBudynekRef(obj) {
+  return getFieldRef(obj, "budynekZWyodrebnionymLokalem", "budynekZWyodrębnionymLokalem");
 }
 
 // public/egib/common-functions.ts
@@ -38140,13 +38199,35 @@ function getDokWlasnosciKW(obj) {
   ret += "</div>";
   return ret;
 }
-function getAdresSiedziby(obj) {
+var ADRES_LABELS = {
+  adresZameldowania: "Adres zameldowania",
+  adresOsobyFizycznej: "Adres zameldowania",
+  adresPodmiotu: "Adres podmiotu",
+  adresStalegoPobytu: "Adres stałego pobytu",
+  adresKorespondencyjnyOF: "Adres korespondencyjny",
+  adresSiedziby: "Adres siedziby",
+  adresInstytucji: "Adres instytucji",
+  adresPodmiotuGrupowego: "Adres podmiotu grupowego",
+  adresKorespondencyjnyI: "Adres korespondencyjny",
+  adresKorespondencyjnyPG: "Adres korespondencyjny"
+};
+function getAdresPodmiotuLink(obj, field) {
+  const id = getRefId(getFieldRef(obj, field));
+  if (!id)
+    return "";
+  const label = ADRES_LABELS[field] ?? "Adres";
+  return '<div><span class="item">' + label + ": </span>" + '<span class="cursor-pointer" id="' + "ap" /* iAdresPodmiotu */ + id + '" onclick="showEgbFeature(this.id)">' + getAdresPodmiotuSkr(id) + "</span></div>";
+}
+function getAdresyPodmiotu(obj, fields) {
   let ret = "<div>";
-  if (obj.adresSiedziby) {
-    ret += '<div><span class="item">Adres siedziby: </span>' + '<span class="cursor-pointer" id="' + "ap" /* iAdresPodmiotu */ + obj.adresSiedziby._attributes.href + '" onclick="showEgbFeature(this.id)">' + getAdresPodmiotuSkr(obj.adresSiedziby._attributes.href) + "</span></div>";
+  for (const field of fields) {
+    ret += getAdresPodmiotuLink(obj, field);
   }
   ret += "</div>";
   return ret;
+}
+function getAdresSiedziby(obj) {
+  return getAdresyPodmiotu(obj, [...ADRESY_JEDNOSTKI, ...ADRESY_KORESPONDENCYJNE_JEDNOSTKI]);
 }
 function getNazwe(obj) {
   let ret = "<div>";
@@ -38746,15 +38827,7 @@ function getPeselPlecInformacje(obj) {
   return ret;
 }
 function getAdresy(obj) {
-  let ret = "<div>";
-  if (obj.adresZameldowania) {
-    ret += '<div><span class="item">Adres zameldowania: </span>' + '<span class="cursor-pointer" id="' + "ap" /* iAdresPodmiotu */ + obj.adresZameldowania._attributes.href + '" onclick="showEgbFeature(this.id)">' + getAdresPodmiotuSkr(obj.adresZameldowania._attributes.href) + "</span></div>";
-  }
-  if (obj.adresStalegoPobytu) {
-    ret += '<div><span class="item">Adres stałego pobytu: </span>' + '<span class="cursor-pointer" id="' + "ap" /* iAdresPodmiotu */ + obj.adresStalegoPobytu._attributes.href + '" onclick="showEgbFeature(this.id)">' + getAdresPodmiotuSkr(obj.adresStalegoPobytu._attributes.href) + "</span></div>";
-  }
-  ret += "</div>";
-  return ret;
+  return getAdresyPodmiotu(obj, [...ADRESY_OSOBY_FIZYCZNEJ, ...ADRESY_KORESPONDENCYJNE_OSOBY_FIZYCZNEJ]);
 }
 function pokazOsobeFizyczna(id) {
   const obj = egbFeatures.osobyFizyczne.get(id);
@@ -39106,9 +39179,10 @@ function getNazwyStatus(obj) {
 }
 function getSpolka(obj) {
   let ret = "<div>";
-  if (obj.spolkaZarzadajaca) {
+  const id = getRefId(getFieldRef(obj, "spolkaZarzadajaca", "SpolkaZarzadajaca"));
+  if (id) {
     ret += '<div><span class="item">Spólka zarządzająca: </span>';
-    ret += '<span class="cursor-pointer" id="' + "in" /* iInstytucja */ + obj.spolkaZarzadajaca._attributes.href + '" onclick="showEgbFeature(this.id)">' + getInstytucjaSkr(obj.spolkaZarzadajaca._attributes.href) + "</span>";
+    ret += '<span class="cursor-pointer" id="' + "in" /* iInstytucja */ + id + '" onclick="showEgbFeature(this.id)">' + getInstytucjaSkr(id) + "</span>";
     ret += "</div>";
   }
   ret += "</div>";
@@ -39116,42 +39190,29 @@ function getSpolka(obj) {
 }
 function getOsobyMalzenstwaInstytucje(obj) {
   let ret = "<div>";
-  if (obj.podmiotUprawniony) {
-    ret += '<div class="item">Podmioty uprawnione:</div><div class="div-scroll">';
-    if (Array.isArray(obj.podmiotUprawniony)) {
-      obj.podmiotUprawniony.forEach((key) => {
-        if (key) {
-          ret += '<div class="cursor-pointer" id="' + "in" /* iInstytucja */ + key._attributes.href + '" onclick="showEgbFeature(this.id)">' + getInstytucjaSkr(key._attributes.href) + "</div>";
-        }
-      });
-    } else {
-      ret += '<div class="cursor-pointer" id="' + "in" /* iInstytucja */ + obj.podmiotUprawniony._attributes.href + '" onclick="showEgbFeature(this.id)">' + getInstytucjaSkr(obj.podmiotUprawniony._attributes.href) + "</div>";
+  const groups = [
+    { label: "Podmioty uprawnione", names: ["podmiotUprawniony"], htmlID: "in" /* iInstytucja */, getLabel: getInstytucjaSkr },
+    {
+      label: "Małżeństwa uprawnione",
+      names: ["malzenstwoUprawnione"],
+      htmlID: "ma" /* iMalzenstwo */,
+      getLabel: getMalzenstwoSkr
+    },
+    {
+      label: "Osoby uprawnione",
+      names: ["osobaFizycznaUprawniona", "osobaUprawniona"],
+      htmlID: "of" /* iOsobaFizyczna */,
+      getLabel: getOsobaSkr
     }
-    ret += "</div>";
-  }
-  if (obj.malzenstwoUprawnione) {
-    ret += '<div class="item">Małżeństwa uprawnione:</div><div class="div-scroll">';
-    if (Array.isArray(obj.malzenstwoUprawnione)) {
-      obj.malzenstwoUprawnione.forEach((key) => {
-        if (key) {
-          ret += '<div class="cursor-pointer" id="' + "ma" /* iMalzenstwo */ + key._attributes.href + '" onclick="showEgbFeature(this.id)">' + getMalzenstwoSkr(key._attributes.href) + "</div>";
-        }
-      });
-    } else {
-      ret += '<div class="cursor-pointer" id="' + "ma" /* iMalzenstwo */ + obj.malzenstwoUprawnione._attributes.href + '" onclick="showEgbFeature(this.id)">' + getMalzenstwoSkr(obj.malzenstwoUprawnione._attributes.href) + "</div>";
-    }
-    ret += "</div>";
-  }
-  if (obj.osobaFizycznaUprawniona) {
-    ret += '<div class="item">Osoby uprawnione:</div><div class="div-scroll">';
-    if (Array.isArray(obj.osobaFizycznaUprawniona)) {
-      obj.osobaFizycznaUprawniona.forEach((key) => {
-        if (key) {
-          ret += '<div class="cursor-pointer" id="' + "of" /* iOsobaFizyczna */ + key._attributes.href + '" onclick="showEgbFeature(this.id)">' + getOsobaSkr(key._attributes.href) + "</div>";
-        }
-      });
-    } else {
-      ret += '<div class="cursor-pointer" id="' + "of" /* iOsobaFizyczna */ + obj.osobaFizycznaUprawniona._attributes.href + '" onclick="showEgbFeature(this.id)">' + getOsobaSkr(obj.osobaFizycznaUprawniona._attributes.href) + "</div>";
+  ];
+  for (const group of groups) {
+    const refs = getFieldRefs(obj, ...group.names);
+    if (refs.length === 0)
+      continue;
+    ret += '<div class="item">' + group.label + ':</div><div class="div-scroll">';
+    for (const ref of refs) {
+      const id = getRefId(ref);
+      ret += '<div class="cursor-pointer" id="' + group.htmlID + id + '" onclick="showEgbFeature(this.id)">' + group.getLabel(id) + "</div>";
     }
     ret += "</div>";
   }
@@ -39271,10 +39332,9 @@ function getGrupaRejestrowa(obj) {
 function getWladania(id) {
   let ret = "";
   for (const obj of egbFeatures.udzialyWeWladaniu.values()) {
-    if (obj.przedmiotUdzialuWladania) {
-      if (obj.przedmiotUdzialuWladania._attributes?.href === id) {
-        ret += getPodmiotyWladania(obj);
-      }
+    const refs = getFieldRefs(obj, "przedmiotUdzialuWladania");
+    if (refs.some((ref) => getRefId(ref) === id)) {
+      ret += getPodmiotyWladania(obj);
     }
   }
   return ret;
@@ -39297,13 +39357,19 @@ function getPodmiotyWladania(obj) {
   if (obj.licznikUlamkaOkreslajacegoWartoscUdzialu && obj.mianownikUlamkaOkreslajacegoWartoscUdzialu) {
     ret += '<div><span class="item">Udział: </span><sup>' + obj.licznikUlamkaOkreslajacegoWartoscUdzialu + "</sup>/<sub>" + obj.mianownikUlamkaOkreslajacegoWartoscUdzialu + "</sub></div>";
   }
+  if (obj.DataWejsciaWPosiadanie) {
+    ret += '<div><span class="item">Data wejścia w posiadanie: </span>' + obj.DataWejsciaWPosiadanie + "</div>";
+  }
   ret += "</div>";
   ret += "</div>";
   ret += '<div class="grid-item">';
-  if (obj.podmiotUdzialuWeWladaniu == null) {
+  const podmioty = getFieldRefs(obj, "podmiotUdzialuWeWladaniu");
+  if (podmioty.length === 0) {
     ret += '<div class="error-inline">Brak podmiotu</div>';
-  } else if (obj.podmiotUdzialuWeWladaniu) {
-    ret += getPodmiot(obj.podmiotUdzialuWeWladaniu._attributes.href);
+  } else {
+    for (const ref of podmioty) {
+      ret += getPodmiot(getRefId(ref));
+    }
   }
   ret += "</div>";
   return ret;
@@ -39311,10 +39377,9 @@ function getPodmiotyWladania(obj) {
 function getWlasnosci(id) {
   let ret = "";
   for (const obj of egbFeatures.udzialyWeWlasnosci.values()) {
-    if (obj.przedmiotUdzialuWlasnosci) {
-      if (obj.przedmiotUdzialuWlasnosci._attributes?.href === id) {
-        ret += getPodmiotyWlasnosci(obj);
-      }
+    const refs = getFieldRefs(obj, "przedmiotUdzialuWlasnosci");
+    if (refs.some((ref) => getRefId(ref) === id)) {
+      ret += getPodmiotyWlasnosci(obj);
     }
   }
   return ret;
@@ -39323,17 +39388,21 @@ function getPodmiotyWlasnosci(obj) {
   let ret = '<div class="grid-item">';
   ret += '<div class="cursor-pointer expanded" id="' + "uw" /* iUdzialWeWlasnosci */ + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
   ret += getUdzial(obj);
-  if (obj.udzialWNieruchomosciWspolnej) {
+  const udzialWspolny = getFieldRef(obj, "udzialWNieruchomosciWspolnej");
+  if (udzialWspolny) {
     ret += '<br><div class="item">Udział w nieruchomości wspólnej:</div>';
-    ret += getUdzialWNieruchomosciWspolnej(obj.udzialWNieruchomosciWspolnej._attributes.href);
+    ret += getUdzialWNieruchomosciWspolnej(getRefId(udzialWspolny));
   }
   ret += "</div>";
   ret += "</div>";
   ret += '<div class="grid-item">';
-  if (obj.podmiotUdzialuWlasnosci == null) {
+  const podmioty = getFieldRefs(obj, "podmiotUdzialuWlasnosci");
+  if (podmioty.length === 0) {
     ret += '<div class="error-inline">Brak podmiotu</div>';
-  } else if (obj.podmiotUdzialuWlasnosci) {
-    ret += getPodmiot(obj.podmiotUdzialuWlasnosci._attributes.href);
+  } else {
+    for (const ref of podmioty) {
+      ret += getPodmiot(getRefId(ref));
+    }
   }
   ret += "</div>";
   return ret;
@@ -39358,14 +39427,20 @@ function getUdzial(obj) {
     ret += '<span class="error-inline">Brak wielkości udziału</span>';
   }
   ret += "</div>";
+  if (obj.dataNabycia) {
+    ret += '<div><span class="item">Data nabycia: </span>' + obj.dataNabycia + "</div>";
+  }
   return ret;
 }
 function getUdzialWNieruchomosciWspolnej(id) {
   let ret = "";
   const obj = egbFeatures.udzialyWeWlasnosci.get(id);
   if (obj) {
-    if (obj.przedmiotUdzialuWlasnosci) {
-      ret += '<div><span class="item">Przedmiot: </span>' + getPrzedmiotSkr(obj.przedmiotUdzialuWlasnosci._attributes.href) + "</div>";
+    const przedmioty = getFieldRefs(obj, "przedmiotUdzialuWlasnosci");
+    if (przedmioty.length > 0) {
+      ret += '<div><span class="item">Przedmiot: </span>';
+      ret += przedmioty.map((ref) => getPrzedmiotSkr(getRefId(ref))).join(", ");
+      ret += "</div>";
     }
     ret += getUdzial(obj);
   } else {
@@ -39516,11 +39591,8 @@ function getEGBOsobaFizyczna(id) {
       ret += '<span class="error-inline">Brak statusu</span>';
     }
     ret += "</div>";
-    if (obj.adresZameldowania) {
-      ret += '<div><span class="item">Adres zameldowania: </span>' + getAdresPodmiotuSkr(obj.adresZameldowania._attributes.href) + "</div>";
-    }
-    if (obj.adresStalegoPobytu) {
-      ret += '<div><span class="item">Adres do korespondencji: </span>' + getAdresPodmiotuSkr(obj.adresStalegoPobytu._attributes.href) + "</div>";
+    for (const field of [...ADRESY_OSOBY_FIZYCZNEJ, ...ADRESY_KORESPONDENCYJNE_OSOBY_FIZYCZNEJ]) {
+      ret += getAdresPodmiotuLink(obj, field);
     }
   } else {
     ret += '<div class="error-inline">Brak osoby fizycznej o podanym gml id</div>';
@@ -39591,8 +39663,8 @@ function getEGBPodmiotGrupowy(id) {
     } else {
       ret += '<div class="error-inline">Brak statusu</div>';
     }
-    if (obj.adresSiedziby) {
-      ret += '<div><span class="item">Adres: </span>' + getAdresPodmiotuSkr(obj.adresSiedziby._attributes.href) + "</div>";
+    for (const field of [...ADRESY_JEDNOSTKI, ...ADRESY_KORESPONDENCYJNE_JEDNOSTKI]) {
+      ret += getAdresPodmiotuLink(obj, field);
     }
     ret += '<div class="item">Skład podmiotu grupowego:</div><div>';
     if (obj.instytucja) {
@@ -39684,8 +39756,8 @@ function getEGBInstytucja(id) {
         ret += '<div><span class="item">Zarząd wspólnoty: </span>' + tmp2 + "</div>";
       }
     }
-    if (obj.adresSiedziby) {
-      ret += '<div><span class="item">Adres: </span>' + getAdresPodmiotuSkr(obj.adresSiedziby._attributes.href) + "</div>";
+    for (const field of [...ADRESY_JEDNOSTKI, ...ADRESY_KORESPONDENCYJNE_JEDNOSTKI]) {
+      ret += getAdresPodmiotuLink(obj, field);
     }
   } else {
     ret += '<div class="error-inline">Brak instytucji o podanym gml id</div>';
@@ -39714,25 +39786,14 @@ function getEGBWspolnotaGruntowa(id) {
     } else {
       ret += '<div class="error-inline">Brak statusu</div>';
     }
-    if (obj.spolkaZarzadajaca) {
-      ret += '<div class="div-inline item">Spółka zarządzająca:&nbsp</div>' + getEGBInstytucja(obj.spolkaZarzadajaca._attributes.href);
+    const spolka = getFieldRef(obj, "spolkaZarzadajaca", "SpolkaZarzadajaca");
+    if (spolka) {
+      ret += '<div class="div-inline item">Spółka zarządzająca:&nbsp</div>' + getEGBInstytucja(getRefId(spolka));
     }
-    if (obj.osobaFizycznaUprawniona) {
+    const osoby = getFieldRefs(obj, "osobaFizycznaUprawniona", "osobaUprawniona");
+    if (osoby.length > 0) {
       ret += '<div><span class="item">Osoby uprawnione: </span>';
-      let tmp2 = "";
-      if (Array.isArray(obj.osobaFizycznaUprawniona)) {
-        obj.osobaFizycznaUprawniona.forEach((key) => {
-          if (key) {
-            if (tmp2) {
-              tmp2 += ", ";
-            }
-            tmp2 += getOsobaSkr(key._attributes.href);
-          }
-        });
-      } else {
-        tmp2 = getOsobaSkr(obj.osobaFizycznaUprawniona._attributes.href);
-      }
-      ret += tmp2;
+      ret += osoby.map((ref) => getOsobaSkr(getRefId(ref))).join(", ");
       ret += "</div>";
     }
     if (obj.malzenstwoUprawnione) {
@@ -40000,16 +40061,14 @@ function getJRB(obj) {
 function getLokaleIds(id) {
   let ret = "";
   for (const obj of egbFeatures.lokaleSamodzielne.values()) {
-    if (obj.budynekZWyodrebnionymLokalem) {
-      if (obj.budynekZWyodrebnionymLokalem._attributes.href === id) {
-        ret += '<div class="cursor-pointer" id="' + "ls" /* iLokalSamodzielny */ + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
-        if (obj.idLokalu) {
-          ret += obj.idLokalu.split(".").pop();
-        } else {
-          ret += '<span class="error">Brak identyfikatora lokalu</span>';
-        }
-        ret += "</div>";
+    if (getRefId(getBudynekRef(obj)) === id) {
+      ret += '<div class="cursor-pointer" id="' + "ls" /* iLokalSamodzielny */ + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
+      if (obj.idLokalu) {
+        ret += obj.idLokalu.split(".").pop();
+      } else {
+        ret += '<span class="error">Brak identyfikatora lokalu</span>';
       }
+      ret += "</div>";
     }
   }
   return ret;
@@ -40025,17 +40084,15 @@ function hasLokale(id) {
 function getLokale2(id) {
   let tmp = "";
   for (const obj of egbFeatures.lokaleSamodzielne.values()) {
-    if (obj.budynekZWyodrebnionymLokalem) {
-      if (obj.budynekZWyodrebnionymLokalem._attributes.href === id) {
-        tmp += '<div class="item-card"><span class="item">Lokal: </span>';
-        tmp += '<span class="bold cursor-pointer" id="' + "ls" /* iLokalSamodzielny */ + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
-        if (obj.idLokalu) {
-          tmp += obj.idLokalu.split(".").pop();
-        } else {
-          tmp += '<span class="error">Brak identyfikatora lokalu</span>';
-        }
-        tmp += "</span></div>";
+    if (getRefId(getBudynekRef(obj)) === id) {
+      tmp += '<div class="item-card"><span class="item">Lokal: </span>';
+      tmp += '<span class="bold cursor-pointer" id="' + "ls" /* iLokalSamodzielny */ + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
+      if (obj.idLokalu) {
+        tmp += obj.idLokalu.split(".").pop();
+      } else {
+        tmp += '<span class="error">Brak identyfikatora lokalu</span>';
       }
+      tmp += "</span></div>";
     }
   }
   if (!tmp) {
@@ -40719,7 +40776,7 @@ var mapOptions = {
   renderer: canvasLabel2
 };
 var map = import_leaflet.default.map("map", mapOptions);
-var prevLayerClicked;
+var prevLayersClicked = [];
 var obInnerZoomHandler;
 var layers = {};
 var mapGeometryLayers = [];
@@ -40853,42 +40910,58 @@ function getGeometryRotation(geometry, toPoint) {
   }
   return angle;
 }
-function sheetHighlightFeature(id) {
-  const layer = layers[id];
-  if (layer) {
+function sheetHighlightFeatures(ids) {
+  const selectedLayers = ids.map((id) => layers[id]).filter(Boolean);
+  if (selectedLayers.length === 1) {
+    const layer = selectedLayers[0];
     if (layer.feature.geometry.type === "Point") {
       map.fitBounds(layer.getLatLng().toBounds(2));
     } else {
       map.fitBounds(layer.getBounds());
     }
+  } else if (selectedLayers.length > 1) {
+    const bounds = import_leaflet.default.featureGroup(selectedLayers).getBounds();
+    if (bounds.isValid()) {
+      map.fitBounds(bounds);
+    }
   }
-  highlightFeature(layers[id]);
+  highlightFeatures(selectedLayers, "Zaznaczone obiekty");
 }
 function mapHighlightFeature(e) {
   const layer = e.target;
   highlightFeature(layer);
 }
-function highlightFeature(layer) {
-  if (prevLayerClicked !== undefined) {
-    if (prevLayerClicked.feature.geometry.type === "Point") {
-      prevLayerClicked.setStyle(prevLayerClicked.defaultOptions);
-    } else {
-      const defaultStyle = prevLayerClicked.defaultOptions.style;
-      prevLayerClicked.setStyle(typeof defaultStyle === "function" ? defaultStyle(prevLayerClicked.feature) : defaultStyle);
-    }
+function restoreLayerStyle(layer) {
+  if (layer.feature.geometry.type === "Point") {
+    layer.setStyle(layer.defaultOptions);
+  } else {
+    const defaultStyle = layer.defaultOptions.style;
+    layer.setStyle(typeof defaultStyle === "function" ? defaultStyle(layer.feature) : defaultStyle);
   }
-  prevLayerClicked = layer;
-  if (layer) {
+}
+function highlightFeatures(newLayers, heading) {
+  for (const layer of prevLayersClicked) {
+    restoreLayerStyle(layer);
+  }
+  prevLayersClicked = newLayers.filter(Boolean);
+  for (const layer of prevLayersClicked) {
     layer.setStyle({
       weight: 3,
       color: "#e60000",
       dashArray: "",
       fillOpacity: 0.3
     });
-    info.update(layer.feature.properties.id);
+  }
+  if (prevLayersClicked.length === 1) {
+    info.update(prevLayersClicked[0].feature.properties.id);
+  } else if (prevLayersClicked.length > 1) {
+    info.update(prevLayersClicked.map((layer) => layer.feature.properties.id), heading);
   } else {
     info.update();
   }
+}
+function highlightFeature(layer) {
+  highlightFeatures(layer ? [layer] : []);
 }
 function getFeaturesAtLayerPoint(layer, point) {
   const result = [];
@@ -41461,12 +41534,12 @@ function showMap() {
     this.update();
     return this.infoDiv;
   };
-  info.update = function(fIds) {
+  info.update = function(fIds, heading = "Obiekty pod kursorem") {
     const ids = Array.isArray(fIds) ? fIds : fIds ? [fIds] : [];
     let info = "";
     let html = '<div class="info-wrapper">';
     if (ids.length > 1) {
-      info += '<div class="map-h">Obiekty pod kursorem (' + ids.length + ')</div><br><div class="map-list">';
+      info += '<div class="map-h">' + heading + " (" + ids.length + ')</div><br><div class="map-list">';
       for (const mapFeatureId of ids) {
         info += '<div class="map-list-item" data-feature-id="' + mapFeatureId + '">' + getMapFeatureLabel(mapFeatureId) + "</div>";
       }
@@ -42748,21 +42821,26 @@ function getJRGZwiazanaZJRB(obj) {
   ret += "</div></div>";
   return ret;
 }
-function getJRBBudynki(id) {
+function getBudynkiJRB(id) {
+  const ret = [];
+  for (const obj of egbFeatures.budynki.values()) {
+    if (obj.JRBdlaBudynku && obj.JRBdlaBudynku._attributes.href === id) {
+      ret.push(obj);
+    }
+  }
+  return ret;
+}
+function getJRBBudynki(budynki) {
   let ret = '<div><div class="item">Budynki:</div><div class="div-scroll">';
   let tmp = "";
-  for (const obj of egbFeatures.budynki.values()) {
-    if (obj.JRBdlaBudynku) {
-      if (obj.JRBdlaBudynku._attributes.href === id) {
-        tmp += '<div class="cursor-pointer" id="' + "bu" /* iBudynek */ + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
-        if (obj.idBudynku) {
-          tmp += obj.idBudynku.split(".").pop();
-        } else {
-          tmp += '<span class="error-inline">Brak identyfikatora budynku</span>';
-        }
-        tmp += "</div>";
-      }
+  for (const obj of budynki) {
+    tmp += '<div class="cursor-pointer" id="' + "bu" /* iBudynek */ + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
+    if (obj.idBudynku) {
+      tmp += obj.idBudynku.split(".").pop();
+    } else {
+      tmp += '<span class="error-inline">Brak identyfikatora budynku</span>';
     }
+    tmp += "</div>";
   }
   if (tmp) {
     ret += tmp;
@@ -42775,6 +42853,10 @@ function getJRBBudynki(id) {
 function pokazJRB(id) {
   const obj = egbFeatures.jednostkiRejestroweBudynkow.get(id);
   if (obj) {
+    const budynki = getBudynkiJRB(obj._attributes.id);
+    if (budynki.some((budynek) => budynek.geometria)) {
+      showOnMapButton();
+    }
     const wrapper = document.getElementById("main-wrapper");
     if (wrapper) {
       let html = getIdLokalizacja(obj);
@@ -42782,7 +42864,7 @@ function pokazJRB(id) {
       html += getOgolnyObiekt(obj);
       html += getGrupaRejestrowa(obj);
       html += getJRGZwiazanaZJRB(obj);
-      html += getJRBBudynki(obj._attributes.id);
+      html += getJRBBudynki(budynki);
       html += "</div>";
       let div = document.createElement("div");
       div.innerHTML = html;
@@ -42821,21 +42903,26 @@ function getIdLokalizacja2(obj) {
   ret += "</div>";
   return ret;
 }
-function getJRGDzialki(id) {
+function getDzialkiJRG(id) {
+  const ret = [];
+  for (const obj of egbFeatures.dzialkiEwidencyjne.values()) {
+    if (obj.JRG2 && obj.JRG2._attributes.href === id) {
+      ret.push(obj);
+    }
+  }
+  return ret;
+}
+function getJRGDzialki(dzialki) {
   let ret = '<div><div class="item">Działki:</div><div class="div-scroll">';
   let tmp = "";
-  for (const obj of egbFeatures.dzialkiEwidencyjne.values()) {
-    if (obj.JRG2) {
-      if (obj.JRG2._attributes.href === id) {
-        tmp += '<div class="cursor-pointer" id="' + "de" /* iDzialkaEwidencyjna */ + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
-        if (obj.idDzialki) {
-          tmp += obj.idDzialki.split(".").pop();
-        } else {
-          tmp += '<span class="error-inline">Brak identyfikatora działki</span>';
-        }
-        tmp += "</div>";
-      }
+  for (const obj of dzialki) {
+    tmp += '<div class="cursor-pointer" id="' + "de" /* iDzialkaEwidencyjna */ + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
+    if (obj.idDzialki) {
+      tmp += obj.idDzialki.split(".").pop();
+    } else {
+      tmp += '<span class="error-inline">Brak identyfikatora działki</span>';
     }
+    tmp += "</div>";
   }
   if (tmp) {
     ret += tmp;
@@ -42849,13 +42936,17 @@ function pokazJRG(id) {
   const obj = egbFeatures.jednostkiRejestroweGruntow.get(id);
   if (obj) {
     showReportButton();
+    const dzialki = getDzialkiJRG(obj._attributes.id);
+    if (dzialki.some((dzialka) => dzialka.geometria)) {
+      showOnMapButton();
+    }
     const wrapper = document.getElementById("main-wrapper");
     if (wrapper) {
       let html = getIdLokalizacja2(obj);
       html += '<div class="grid-container">';
       html += getOgolnyObiekt(obj);
       html += getGrupaRejestrowa(obj);
-      html += getJRGDzialki(obj._attributes.id);
+      html += getJRGDzialki(dzialki);
       html += "</div>";
       let div = document.createElement("div");
       div.innerHTML = html;
@@ -42942,16 +43033,11 @@ function getNieruchomoscWspolna(obj) {
     ret += '<span class="error-inline">Brak mianownika</span>';
   }
   ret += "</div>";
-  if (obj.czescWspolnaDlaLokalu) {
+  const czesciWspolne = getFieldRefs(obj, "czescWspolnaDlaLokalu", "nieruchomoscWspolnaDlaLokalu");
+  if (czesciWspolne.length > 0) {
     ret += '<div><div class="item">Część wspólna:</div><div class="div-scroll">';
-    if (Array.isArray(obj.czescWspolnaDlaLokalu)) {
-      obj.czescWspolnaDlaLokalu.forEach((key) => {
-        if (key) {
-          ret += getIdJRB(key._attributes.href);
-        }
-      });
-    } else {
-      ret += getIdJRB(obj.czescWspolnaDlaLokalu._attributes.href);
+    for (const ref of czesciWspolne) {
+      ret += getIdJRB(getRefId(ref));
     }
     ret += "</div></div>";
   }
@@ -43247,10 +43333,11 @@ function getPowierzchniePomieszczeniaPrzynalezne(obj) {
 function getBudynekAdresInformacje(obj) {
   let ret = "<div>";
   ret += '<div><span class="item">Budynek z wyodrębnionym lokalem: </span>';
-  if (obj.budynekZWyodrebnionymLokalem == null) {
+  const budynekId = getRefId(getBudynekRef(obj));
+  if (!budynekId) {
     ret += '<span class="error-inline">Brak budynku</span>';
-  } else if (obj.budynekZWyodrebnionymLokalem) {
-    ret += getIdBudynku(obj.budynekZWyodrebnionymLokalem._attributes.href);
+  } else {
+    ret += getIdBudynku(budynekId);
   }
   ret += "</div>";
   if (obj.adresLokalu) {
@@ -43337,23 +43424,28 @@ function getWartosc(obj) {
     ret += '<span class="error-inline">Brak mianownika</span>';
   }
   ret += "</div>";
+  if (obj.dataNabycia) {
+    ret += '<div><span class="item">Data nabycia: </span>' + obj.dataNabycia + "</div>";
+  }
   ret += "</div>";
   return ret;
 }
 function getPodmiotPrzedmiot(obj) {
   let ret = "<div>";
+  const podmioty = getFieldRefs(obj, "podmiotUdzialuWlasnosci");
   ret += '<div><span class="item">Podmiot: </span>';
-  if (obj.podmiotUdzialuWlasnosci == null) {
+  if (podmioty.length === 0) {
     ret += '<span class="error-inline">Brak podmiotu</span>';
-  } else if (obj.podmiotUdzialuWlasnosci) {
-    ret += getPodmiotSkr(obj.podmiotUdzialuWlasnosci._attributes.href);
+  } else {
+    ret += podmioty.map((ref) => getPodmiotSkr(getRefId(ref))).join(", ");
   }
   ret += "</div>";
+  const przedmioty = getFieldRefs(obj, "przedmiotUdzialuWlasnosci");
   ret += '<div><span class="item">Przedmiot: </span>';
-  if (obj.przedmiotUdzialuWlasnosci == null) {
+  if (przedmioty.length === 0) {
     ret += '<span class="error-inline">Brak przedmiotu</span>';
-  } else if (obj.przedmiotUdzialuWlasnosci) {
-    ret += getPrzedmiot(obj.przedmiotUdzialuWlasnosci._attributes.href);
+  } else {
+    ret += przedmioty.map((ref) => getPrzedmiot(getRefId(ref))).join(", ");
   }
   ret += "</div>";
   ret += "</div>";
@@ -43361,9 +43453,10 @@ function getPodmiotPrzedmiot(obj) {
 }
 function getUdzialWNieruchomosciWspolnej2(obj) {
   let ret = "";
-  if (obj.udzialWNieruchomosciWspolnej) {
+  const udzial = getFieldRef(obj, "udzialWNieruchomosciWspolnej");
+  if (udzial) {
     ret += '<div><span class="item">Udział w nieruchomości wspólnej: </span>';
-    const objUd = egbFeatures.udzialyWeWlasnosci.get(obj.udzialWNieruchomosciWspolnej._attributes.href);
+    const objUd = egbFeatures.udzialyWeWlasnosci.get(getRefId(udzial));
     if (objUd) {
       ret += '<span class="cursor-pointer" id="' + "uw" /* iUdzialWeWlasnosci */ + objUd._attributes.id + '" onclick="showEgbFeature(this.id)">';
       if (objUd.licznikUlamkaOkreslajacegoWartoscUdzialu && objUd.mianownikUlamkaOkreslajacegoWartoscUdzialu) {
@@ -43371,9 +43464,8 @@ function getUdzialWNieruchomosciWspolnej2(obj) {
       } else {
         ret += '<span class="error-inline">Brak wielkości udziału </span>';
       }
-      if (objUd.przedmiotUdzialuWlasnosci) {
-        ret += getPrzedmiotSkr(objUd.przedmiotUdzialuWlasnosci._attributes.href);
-      }
+      const przedmioty = getFieldRefs(objUd, "przedmiotUdzialuWlasnosci");
+      ret += przedmioty.map((ref) => getPrzedmiotSkr(getRefId(ref))).join(", ");
       ret += "</span>";
     } else {
       ret += '<span class="error-inline">Brak udziału we własności o podanym gml id</span>';
@@ -43430,23 +43522,30 @@ function getWartosc2(obj) {
     ret += obj.mianownikUlamkaOkreslajacegoWartoscUdzialu;
     ret += "</div>";
   }
+  if (obj.DataWejsciaWPosiadanie) {
+    ret += '<div><span class="item">Data wejścia w posiadanie: </span>';
+    ret += obj.DataWejsciaWPosiadanie;
+    ret += "</div>";
+  }
   ret += "</div>";
   return ret;
 }
 function getPodmiotPrzedmiot2(obj) {
   let ret = "<div>";
+  const podmioty = getFieldRefs(obj, "podmiotUdzialuWeWladaniu");
   ret += '<div><span class="item">Podmiot: </span>';
-  if (obj.podmiotUdzialuWeWladaniu == null) {
+  if (podmioty.length === 0) {
     ret += '<span class="error-inline">Brak podmiotu</span>';
-  } else if (obj.podmiotUdzialuWeWladaniu) {
-    ret += getPodmiotSkr(obj.podmiotUdzialuWeWladaniu._attributes.href);
+  } else {
+    ret += podmioty.map((ref) => getPodmiotSkr(getRefId(ref))).join(", ");
   }
   ret += "</div>";
+  const przedmioty = getFieldRefs(obj, "przedmiotUdzialuWladania");
   ret += '<div><span class="item">Przedmiot: </span>';
-  if (obj.przedmiotUdzialuWladania == null) {
+  if (przedmioty.length === 0) {
     ret += '<span class="error-inline">Brak przedmiotu</span>';
-  } else if (obj.przedmiotUdzialuWladania) {
-    ret += getPrzedmiot(obj.przedmiotUdzialuWladania._attributes.href);
+  } else {
+    ret += przedmioty.map((ref) => getPrzedmiot(getRefId(ref))).join(", ");
   }
   ret += "</div>";
   ret += "</div>";
@@ -43501,6 +43600,7 @@ var egbFeatures = {
   adresyNieruchomosci: new Map,
   punktyGraniczne: new Map
 };
+var adresyPodmiotuElement = new Map;
 
 class idsStackClass {
   ids = [];
@@ -43609,6 +43709,12 @@ function isUdzialWeWladaniu(feature) {
 function isAdresPodmiotu(feature) {
   return feature.EGB_AdresPodmiotu !== undefined;
 }
+function isAdresZameldowania(feature) {
+  return feature.EGB_AdresZameldowania !== undefined;
+}
+function isAdresStalegoPobytu(feature) {
+  return feature.EGB_AdresStalegoPobytu !== undefined;
+}
 function isAdresNieruchomosci(feature) {
   return feature.EGB_AdresNieruchomosci !== undefined;
 }
@@ -43712,8 +43818,21 @@ function checkFeature(obj) {
     egbFeatures.udzialyWeWladaniu.set(obj.EGB_UdzialWeWladaniu._attributes.id, obj.EGB_UdzialWeWladaniu);
     return;
   }
+  if (isAdresZameldowania(obj)) {
+    const adres = obj.EGB_AdresZameldowania;
+    egbFeatures.adresyPodmiotu.set(adres._attributes.id, adres);
+    adresyPodmiotuElement.set(adres._attributes.id, "EGB_AdresZameldowania");
+    return;
+  }
+  if (isAdresStalegoPobytu(obj)) {
+    const adres = obj.EGB_AdresStalegoPobytu;
+    egbFeatures.adresyPodmiotu.set(adres._attributes.id, adres);
+    adresyPodmiotuElement.set(adres._attributes.id, "EGB_AdresStalegoPobytu");
+    return;
+  }
   if (isAdresPodmiotu(obj)) {
     egbFeatures.adresyPodmiotu.set(obj.EGB_AdresPodmiotu._attributes.id, obj.EGB_AdresPodmiotu);
+    adresyPodmiotuElement.set(obj.EGB_AdresPodmiotu._attributes.id, "EGB_AdresPodmiotu");
     return;
   }
   if (isAdresNieruchomosci(obj)) {
@@ -43871,8 +43990,19 @@ function showEgbPrevFeature() {
 function showEgbNextFeature() {
   showEgbFeatureInfo(idsStack.getNext());
 }
+function getMapIdsForFeature(id) {
+  const feature = id.slice(0, 2);
+  const gmlId = id.slice(2);
+  if (feature === "rg" /* iJednostkaRejestrowaGruntow */) {
+    return getDzialkiJRG(gmlId).map((obj) => "mde" /* mDzialkaEwidencyjna */ + obj._attributes.id);
+  }
+  if (feature === "rb" /* iJednostkaRejestrowaBudynkow */) {
+    return getBudynkiJRB(gmlId).map((obj) => "mbu" /* mBudynek */ + obj._attributes.id);
+  }
+  return ["m" + id];
+}
 function showEgbFeatureOnMap() {
-  sheetHighlightFeature("m" + idsStack.get());
+  sheetHighlightFeatures(getMapIdsForFeature(idsStack.get()));
 }
 
 // public/txml/txml.js
@@ -44790,7 +44920,8 @@ function tableGetZarzad(obj) {
   return ret.join(", ");
 }
 function tableGetAdresInstytucji(obj) {
-  return obj.adresSiedziby ? tableGetAdresPodmiotu(obj.adresSiedziby._attributes.href) : "";
+  const id = getRefId(getFieldRef(obj, ...ADRESY_JEDNOSTKI));
+  return id ? tableGetAdresPodmiotu(id) : "";
 }
 function tableInstytucje() {
   let ret = [];
@@ -45039,15 +45170,10 @@ function tableGetCzescWspolna(obj) {
   ret += obj.mianownikUdzialuWNieruchomWspolnej ? obj.mianownikUdzialuWNieruchomWspolnej : "";
   ret += " - ";
   let bud = [];
-  if (obj.czescWspolnaDlaLokalu) {
-    if (Array.isArray(obj.czescWspolnaDlaLokalu)) {
-      obj.czescWspolnaDlaLokalu.forEach((key) => {
-        if (key) {
-          bud.push(tableGetIdJRB(key._attributes.href));
-        }
-      });
-    } else {
-      bud.push(tableGetIdJRB(obj.czescWspolnaDlaLokalu._attributes.href));
+  const czesciWspolne = getFieldRefs(obj, "czescWspolnaDlaLokalu", "nieruchomoscWspolnaDlaLokalu");
+  if (czesciWspolne.length > 0) {
+    for (const ref of czesciWspolne) {
+      bud.push(tableGetIdJRB(getRefId(ref)));
     }
     ret += bud.join(", ");
   }
@@ -45218,7 +45344,8 @@ function tableGetPomieszczeniaPrzynalezne(obj) {
   return ret.join(", ");
 }
 function tableGetBudynek2(obj) {
-  return obj.budynekZWyodrebnionymLokalem ? tableGetIdBudynku(obj.budynekZWyodrebnionymLokalem._attributes.href) : "";
+  const id = getRefId(getBudynekRef(obj));
+  return id ? tableGetIdBudynku(id) : "";
 }
 function tableGetAdresLokalu(obj) {
   return obj.adresLokalu ? tableGetAdresNieruchomosci(obj.adresLokalu._attributes.href) : "";
@@ -45452,10 +45579,12 @@ function tableGetPlec(obj) {
   return ret;
 }
 function tableGetAdresZameldowania(obj) {
-  return obj.adresZameldowania ? tableGetAdresPodmiotu(obj.adresZameldowania._attributes.href) : "";
+  const id = getRefId(getFieldRef(obj, ...ADRESY_OSOBY_FIZYCZNEJ));
+  return id ? tableGetAdresPodmiotu(id) : "";
 }
 function tableGetAdresStalegoPobytu(obj) {
-  return obj.adresStalegoPobytu ? tableGetAdresPodmiotu(obj.adresStalegoPobytu._attributes.href) : "";
+  const id = getRefId(getFieldRef(obj, ...ADRESY_KORESPONDENCYJNE_OSOBY_FIZYCZNEJ));
+  return id ? tableGetAdresPodmiotu(id) : "";
 }
 function tableOsobyFizyczne() {
   let ret = [];
@@ -45647,7 +45776,8 @@ function tableGetSklad(obj) {
   return ret.length ? ret.join(", ") : "";
 }
 function tableGetAdresPodmiotuGrupowego(obj) {
-  return obj.adresSiedziby ? tableGetAdresPodmiotu(obj.adresSiedziby._attributes.href) : "";
+  const id = getRefId(getFieldRef(obj, ...ADRESY_JEDNOSTKI));
+  return id ? tableGetAdresPodmiotu(id) : "";
 }
 function tablePodmiotyGrupowe() {
   let ret = [];
@@ -45688,58 +45818,20 @@ function tableGetStatus4(obj) {
   return ret;
 }
 function tableGetSpolka(obj) {
-  return obj.spolkaZarzadajaca ? tableGetInstytucjaSkr(obj.spolkaZarzadajaca._attributes.href) : "";
+  const id = getRefId(getFieldRef(obj, "spolkaZarzadajaca", "SpolkaZarzadajaca"));
+  return id ? tableGetInstytucjaSkr(id) : "";
 }
 function tableGetPodmiotyUprawnione(obj) {
-  let ret = [];
-  if (obj.podmiotUprawniony) {
-    if (Array.isArray(obj.podmiotUprawniony)) {
-      obj.podmiotUprawniony.forEach((key) => {
-        if (key) {
-          ret.push(tableGetInstytucjaSkr(key._attributes.href));
-        }
-      });
-    } else {
-      ret.push(tableGetInstytucjaSkr(obj.podmiotUprawniony._attributes.href));
-    }
-  } else {
-    return "";
-  }
-  return ret.join(", ");
+  const refs = getFieldRefs(obj, "podmiotUprawniony");
+  return refs.map((ref) => tableGetInstytucjaSkr(getRefId(ref))).join(", ");
 }
 function tableGetMalzenstwaUprawnione(obj) {
-  let ret = [];
-  if (obj.malzenstwoUprawnione) {
-    if (Array.isArray(obj.malzenstwoUprawnione)) {
-      obj.malzenstwoUprawnione.forEach((key) => {
-        if (key) {
-          ret.push(tableGetMalzenstwoSkr(key._attributes.href));
-        }
-      });
-    } else {
-      ret.push(tableGetMalzenstwoSkr(obj.malzenstwoUprawnione._attributes.href));
-    }
-  } else {
-    return "";
-  }
-  return ret.join(", ");
+  const refs = getFieldRefs(obj, "malzenstwoUprawnione");
+  return refs.map((ref) => tableGetMalzenstwoSkr(getRefId(ref))).join(", ");
 }
 function tableGetOsobyUprawnione(obj) {
-  let ret = [];
-  if (obj.osobaFizycznaUprawniona) {
-    if (Array.isArray(obj.osobaFizycznaUprawniona)) {
-      obj.osobaFizycznaUprawniona.forEach((key) => {
-        if (key) {
-          ret.push(tableGetOsobaSkr(key._attributes.href));
-        }
-      });
-    } else {
-      ret.push(tableGetOsobaSkr(obj.osobaFizycznaUprawniona._attributes.href));
-    }
-  } else {
-    return "";
-  }
-  return ret.join(", ");
+  const refs = getFieldRefs(obj, "osobaFizycznaUprawniona", "osobaUprawniona");
+  return refs.map((ref) => tableGetOsobaSkr(getRefId(ref))).join(", ");
 }
 function tableWspolnotyGruntowe() {
   let ret = [];
@@ -46001,10 +46093,12 @@ function tableGetRodzajWlasnosci(obj) {
   return ret;
 }
 function tableGetPodmiot(obj) {
-  return obj.podmiotUdzialuWlasnosci ? tableGetPodmiotSkr(obj.podmiotUdzialuWlasnosci._attributes.href) : "";
+  const refs = getFieldRefs(obj, "podmiotUdzialuWlasnosci");
+  return refs.map((ref) => tableGetPodmiotSkr(getRefId(ref))).join(", ");
 }
 function tableGetPrzedmiot(obj) {
-  return obj.przedmiotUdzialuWlasnosci ? tableGetPrzedmiotSkr(obj.przedmiotUdzialuWlasnosci._attributes.href) : "";
+  const refs = getFieldRefs(obj, "przedmiotUdzialuWlasnosci");
+  return refs.map((ref) => tableGetPrzedmiotSkr(getRefId(ref))).join(", ");
 }
 function tableUdzialyWeWlasnosci() {
   let ret = [];
@@ -46042,10 +46136,12 @@ function tableGetRodzajWladania(obj) {
   return ret;
 }
 function tableGetPodmiot2(obj) {
-  return obj.podmiotUdzialuWeWladaniu ? tableGetPodmiotSkr(obj.podmiotUdzialuWeWladaniu._attributes.href) : "";
+  const refs = getFieldRefs(obj, "podmiotUdzialuWeWladaniu");
+  return refs.map((ref) => tableGetPodmiotSkr(getRefId(ref))).join(", ");
 }
 function tableGetPrzedmiot2(obj) {
-  return obj.przedmiotUdzialuWladania ? tableGetPrzedmiotSkr(obj.przedmiotUdzialuWladania._attributes.href) : "";
+  const refs = getFieldRefs(obj, "przedmiotUdzialuWladania");
+  return refs.map((ref) => tableGetPrzedmiotSkr(getRefId(ref))).join(", ");
 }
 function tableUdzialyWeWladaniu() {
   let ret = [];
@@ -62155,6 +62251,10 @@ var anyWindow;
 var jsPDF;
 
 // public/pdf/pdf.ts
+function pdfGetAdres(obj, ...names) {
+  const id = getRefId(getFieldRef(obj, ...names));
+  return id ? tableGetAdresPodmiotu(id) : "";
+}
 function pdfGetOE(obj) {
   let ret = "";
   if (obj.idObrebu) {
@@ -62189,10 +62289,9 @@ function pdfGetWlasnosciWladania(id) {
 function pdfGetWlasnosci(id) {
   let ret = [];
   for (const obj of egbFeatures.udzialyWeWlasnosci.values()) {
-    if (obj.przedmiotUdzialuWlasnosci) {
-      if (obj.przedmiotUdzialuWlasnosci._attributes?.href === id) {
-        ret.push(pdfGetPodmiotyWlasnosci(obj));
-      }
+    const refs = getFieldRefs(obj, "przedmiotUdzialuWlasnosci");
+    if (refs.some((ref) => getRefId(ref) === id)) {
+      ret.push(pdfGetPodmiotyWlasnosci(obj));
     }
   }
   return ret;
@@ -62200,10 +62299,9 @@ function pdfGetWlasnosci(id) {
 function pdfGetWladania(id) {
   let ret = [];
   for (const obj of egbFeatures.udzialyWeWladaniu.values()) {
-    if (obj.przedmiotUdzialuWladania) {
-      if (obj.przedmiotUdzialuWladania._attributes?.href === id) {
-        ret.push(pdfGetPodmiotyWladania(obj));
-      }
+    const refs = getFieldRefs(obj, "przedmiotUdzialuWladania");
+    if (refs.some((ref) => getRefId(ref) === id)) {
+      ret.push(pdfGetPodmiotyWladania(obj));
     }
   }
   return ret;
@@ -62212,18 +62310,18 @@ function pdfGetPodmiotyWlasnosci(obj) {
   let udzial = "";
   let podmiot = "";
   udzial = tableGetWartoscUdzialu(obj) + " (" + tableGetRodzajWlasnosci(obj) + ")";
-  if (obj.podmiotUdzialuWlasnosci) {
-    podmiot = pdfGetPodmiot(obj.podmiotUdzialuWlasnosci._attributes.href);
-  }
+  const podmioty = getFieldRefs(obj, "podmiotUdzialuWlasnosci");
+  podmiot = podmioty.map((ref) => pdfGetPodmiot(getRefId(ref))).join(`\r
+`);
   return [udzial, podmiot];
 }
 function pdfGetPodmiotyWladania(obj) {
   let udzial = "";
   let podmiot = "";
   udzial = tableGetWartoscUdzialu(obj) + " (" + tableGetRodzajWladania(obj) + ")";
-  if (obj.podmiotUdzialuWeWladaniu) {
-    podmiot = pdfGetPodmiot(obj.podmiotUdzialuWeWladaniu._attributes.href);
-  }
+  const podmioty = getFieldRefs(obj, "podmiotUdzialuWeWladaniu");
+  podmiot = podmioty.map((ref) => pdfGetPodmiot(getRefId(ref))).join(`\r
+`);
   return [udzial, podmiot];
 }
 function pdfGetPodmiot(id) {
@@ -62273,9 +62371,10 @@ function pdfGetOsoba(id) {
       ret.push(`\r
 Pesel: ` + obj.pesel);
     }
-    if (obj.adresZameldowania) {
+    const adres = pdfGetAdres(obj, ...ADRESY_OSOBY_FIZYCZNEJ);
+    if (adres) {
       ret.push(`\r
-` + tableGetAdresPodmiotu(obj.adresZameldowania._attributes.href));
+` + adres);
     }
   }
   return ret.join(" ");
@@ -62305,9 +62404,10 @@ function pdfGetInstytucja(id) {
       ret += `\r
 Regon: ` + obj.regon;
     }
-    if (obj.adresSiedziby) {
+    const adres = pdfGetAdres(obj, ...ADRESY_JEDNOSTKI);
+    if (adres) {
       ret += `\r
-` + tableGetAdresPodmiotu(obj.adresSiedziby._attributes.href);
+` + adres;
     }
   }
   return ret;
@@ -62324,9 +62424,10 @@ function pdfGetPodmiotGrupowy(id) {
       ret += `\r
 Regon: ` + obj.regon;
     }
-    if (obj.adresSiedziby) {
+    const adres = pdfGetAdres(obj, ...ADRESY_JEDNOSTKI);
+    if (adres) {
       ret += `\r
-` + tableGetAdresPodmiotu(obj.adresSiedziby._attributes.href);
+` + adres;
     }
     ret += `\r
 Skład podmiotu grupowego:`;
@@ -62388,23 +62489,16 @@ function pdfGetWspolnotaGruntowa(id) {
     if (obj.nazwa) {
       ret += obj.nazwa;
     }
-    if (obj.spolkaZarzadajaca) {
+    const spolka = getFieldRef(obj, "spolkaZarzadajaca", "SpolkaZarzadajaca");
+    if (spolka) {
       ret += `\r
-Spółka zarządzająca: ` + pdfGetInstytucja(obj.spolkaZarzadajaca._attributes.href);
+Spółka zarządzająca: ` + pdfGetInstytucja(getRefId(spolka));
     }
-    if (obj.osobaFizycznaUprawniona) {
+    const osoby = getFieldRefs(obj, "osobaFizycznaUprawniona", "osobaUprawniona");
+    if (osoby.length > 0) {
       ret += `\r
 Osoby uprawnione: `;
-      if (Array.isArray(obj.osobaFizycznaUprawniona)) {
-        obj.osobaFizycznaUprawniona.forEach((key) => {
-          if (key) {
-            tmp.push(pdfGetOsoba(key._attributes.href));
-          }
-        });
-      } else {
-        tmp.push(pdfGetOsoba(obj.osobaFizycznaUprawniona._attributes.href));
-      }
-      ret += tmp.join(`\r
+      ret += osoby.map((ref) => pdfGetOsoba(getRefId(ref))).join(`\r
 `);
     }
     if (obj.malzenstwoUprawnione) {
@@ -62822,25 +62916,23 @@ function pdfGetDzialkiBudynkiLokale(obj) {
   }
   function pdfGetLokale(id) {
     for (const obj of egbFeatures.lokaleSamodzielne.values()) {
-      if (obj.budynekZWyodrebnionymLokalem) {
-        if (obj.budynekZWyodrebnionymLokalem._attributes.href === id) {
-          if (!obj.dokumentWlasnosci && !obj.numerKW && !obj.JRdlaLokalu) {
-            let lokal = [];
-            let nl;
-            if (obj.idLokalu) {
-              nl = obj.idLokalu.split(".").pop();
-            }
-            lokal.push(nl ? nl : "");
-            const nb = tableGetBudynek2(obj).split(".").pop();
-            lokal.push(nb ? nb : "");
-            lokal.push(tableGetRodzajLokalu(obj));
-            lokal.push(tableGetPowierzchnia(obj));
-            lokal.push(tableGetKondygnacja(obj));
-            lokal.push(tableGetLiczbaPomieszczenPrzynaleznych(obj));
-            lokal.push(tableGetPowPomieszczenPrzynaleznych(obj));
-            lokal.push(tableGetAdresLokalu(obj));
-            lokale.push(lokal);
+      if (getRefId(getBudynekRef(obj)) === id) {
+        if (!obj.dokumentWlasnosci && !obj.numerKW && !obj.JRdlaLokalu) {
+          let lokal = [];
+          let nl;
+          if (obj.idLokalu) {
+            nl = obj.idLokalu.split(".").pop();
           }
+          lokal.push(nl ? nl : "");
+          const nb = tableGetBudynek2(obj).split(".").pop();
+          lokal.push(nb ? nb : "");
+          lokal.push(tableGetRodzajLokalu(obj));
+          lokal.push(tableGetPowierzchnia(obj));
+          lokal.push(tableGetKondygnacja(obj));
+          lokal.push(tableGetLiczbaPomieszczenPrzynaleznych(obj));
+          lokal.push(tableGetPowPomieszczenPrzynaleznych(obj));
+          lokal.push(tableGetAdresLokalu(obj));
+          lokale.push(lokal);
         }
       }
     }

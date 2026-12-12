@@ -3,7 +3,7 @@ import { getGrupaRejestrowa, getWlasnosciWladania } from "./udzialy";
 import { egbFeatures, htmlIDs } from "./features";
 import { getJE } from "./obreby-ewidencyjne";
 import { getOE } from "./dzialki-ewidencyjne";
-import { showReportButton } from "../ui/ui";
+import { showOnMapButton, showReportButton } from "../ui/ui";
 
 function getIdLokalizacja(obj: EGB_JednostkaRejestrowaGruntowType) {
 	let ret = '<div class="div-title">';
@@ -35,21 +35,27 @@ function getIdLokalizacja(obj: EGB_JednostkaRejestrowaGruntowType) {
 	return ret;
 }
 
-function getJRGDzialki(id: string) {
+export function getDzialkiJRG(id: string) {
+	const ret: EGB_DzialkaEwidencyjnaType[] = [];
+	for (const obj of egbFeatures.dzialkiEwidencyjne.values()) {
+		if (obj.JRG2 && obj.JRG2._attributes.href === id) {
+			ret.push(obj);
+		}
+	}
+	return ret;
+}
+
+function getJRGDzialki(dzialki: EGB_DzialkaEwidencyjnaType[]) {
 	let ret = '<div><div class="item">Działki:</div><div class="div-scroll">';
 	let tmp = "";
-	for (const obj of egbFeatures.dzialkiEwidencyjne.values()) {
-		if (obj.JRG2) {
-			if (obj.JRG2._attributes.href === id) {
-				tmp += '<div class="cursor-pointer" id="' + htmlIDs.iDzialkaEwidencyjna + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
-				if (obj.idDzialki) {
-					tmp += obj.idDzialki.split(".").pop();
-				} else {
-					tmp += '<span class="error-inline">Brak identyfikatora działki</span>';
-				}
-				tmp += "</div>";
-			}
+	for (const obj of dzialki) {
+		tmp += '<div class="cursor-pointer" id="' + htmlIDs.iDzialkaEwidencyjna + obj._attributes.id + '" onclick="showEgbFeature(this.id)">';
+		if (obj.idDzialki) {
+			tmp += obj.idDzialki.split(".").pop();
+		} else {
+			tmp += '<span class="error-inline">Brak identyfikatora działki</span>';
 		}
+		tmp += "</div>";
 	}
 	if (tmp) {
 		ret += tmp;
@@ -64,6 +70,10 @@ export function pokazJRG(id: string) {
 	const obj = egbFeatures.jednostkiRejestroweGruntow.get(id);
 	if (obj) {
 		showReportButton();
+		const dzialki = getDzialkiJRG(obj._attributes.id);
+		if (dzialki.some((dzialka) => dzialka.geometria)) {
+			showOnMapButton();
+		}
 		const wrapper = document.getElementById("main-wrapper");
 		if (wrapper) {
 			let html = getIdLokalizacja(obj);
@@ -72,7 +82,7 @@ export function pokazJRG(id: string) {
 			//html += getDokumentyOperaty(obj);
 			html += getOgolnyObiekt(obj);
 			html += getGrupaRejestrowa(obj);
-			html += getJRGDzialki(obj._attributes.id);
+			html += getJRGDzialki(dzialki);
 
 			html += "</div>";
 

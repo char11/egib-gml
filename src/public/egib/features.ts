@@ -1,4 +1,4 @@
-import { sheetHighlightFeature } from "../map/mapview";
+import { sheetHighlightFeatures } from "../map/mapview";
 import { pokazAdresNieruchomosci } from "./adresy-nieruchomosci";
 import { pokazBlokBudynku } from "./bloki-budynku";
 import { pokazBudynek } from "./budynki";
@@ -6,8 +6,8 @@ import { pokazDokument } from "./dokumenty";
 import { pokazDzialkeEwidencyjna } from "./dzialki-ewidencyjne";
 import { pokazInstytucje } from "./instytucje";
 import { pokazJednostkeEwidencyjna } from "./jednostki-ewidencyjne";
-import { pokazJRB } from "./JRB";
-import { pokazJRG } from "./JRG";
+import { getBudynkiJRB, pokazJRB } from "./JRB";
+import { getDzialkiJRG, pokazJRG } from "./JRG";
 import { pokazJRL } from "./JRL";
 import { pokazKonturKlasyfikacyjny } from "./kontury-klasyfikacyjne";
 import { pokazKonturUzytkugruntowego } from "./kontury-uzytku-gruntowego";
@@ -571,7 +571,19 @@ export function showEgbNextFeature() {
 	showEgbFeatureInfo(idsStack.getNext());
 }
 
-export function showEgbFeatureOnMap() {
+function getMapIdsForFeature(id: string) {
+	const feature = id.slice(0, 2);
+	const gmlId = id.slice(2);
+	if (feature === htmlIDs.iJednostkaRejestrowaGruntow) {
+		return getDzialkiJRG(gmlId).map((obj) => htmlIDs.mDzialkaEwidencyjna + obj._attributes.id);
+	}
+	if (feature === htmlIDs.iJednostkaRejestrowaBudynkow) {
+		return getBudynkiJRB(gmlId).map((obj) => htmlIDs.mBudynek + obj._attributes.id);
+	}
 	//zmiana htmlID info na mapy
-	sheetHighlightFeature("m" + idsStack.get());
+	return ["m" + id];
+}
+
+export function showEgbFeatureOnMap() {
+	sheetHighlightFeatures(getMapIdsForFeature(idsStack.get()));
 }

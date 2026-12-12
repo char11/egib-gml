@@ -75,7 +75,7 @@ const mapOptions = {
 
 const map = L.map("map", mapOptions);
 
-let prevLayerClicked: any;
+let prevLayersClicked: any[] = [];
 
 // Uchwyt do przeliczania wewnętrznych obrysów po zmianie zoomu.
 let obInnerZoomHandler: (() => void) | undefined;
@@ -244,15 +244,25 @@ function getGeometryRotation(geometry: geojson.Geometry, toPoint: (lng: number, 
 }
 
 export function sheetHighlightFeature(id: string) {
-	const layer = layers[id];
-	if (layer) {
+	sheetHighlightFeatures([id]);
+}
+
+export function sheetHighlightFeatures(ids: string[]) {
+	const selectedLayers = ids.map((id) => layers[id]).filter(Boolean);
+	if (selectedLayers.length === 1) {
+		const layer = selectedLayers[0];
 		if (layer.feature.geometry.type === "Point") {
 			map.fitBounds(layer.getLatLng().toBounds(2));
 		} else {
 			map.fitBounds(layer.getBounds());
 		}
+	} else if (selectedLayers.length > 1) {
+		const bounds = L.featureGroup(selectedLayers).getBounds();
+		if (bounds.isValid()) {
+			map.fitBounds(bounds);
+		}
 	}
-	highlightFeature(layers[id]);
+	highlightFeatures(selectedLayers, "Zaznaczone obiekty");
 }
 
 function mapHighlightFeature(e: LeafletEvent) {
@@ -260,29 +270,44 @@ function mapHighlightFeature(e: LeafletEvent) {
 	highlightFeature(layer);
 }
 
-function highlightFeature(layer) {
-	if (prevLayerClicked !== undefined) {
-		if (prevLayerClicked.feature.geometry.type === "Point") {
-			prevLayerClicked.setStyle(prevLayerClicked.defaultOptions);
-		} else {
-			// Styl może być funkcją zależną od rodzaju obiektu.
-			const defaultStyle = prevLayerClicked.defaultOptions.style;
-			prevLayerClicked.setStyle(typeof defaultStyle === "function" ? defaultStyle(prevLayerClicked.feature) : defaultStyle);
-		}
+function restoreLayerStyle(layer) {
+	if (layer.feature.geometry.type === "Point") {
+		layer.setStyle(layer.defaultOptions);
+	} else {
+		// Styl może być funkcją zależną od rodzaju obiektu.
+		const defaultStyle = layer.defaultOptions.style;
+		layer.setStyle(typeof defaultStyle === "function" ? defaultStyle(layer.feature) : defaultStyle);
 	}
-	prevLayerClicked = layer;
+}
 
-	if (layer) {
+function highlightFeatures(newLayers: any[], heading?: string) {
+	for (const layer of prevLayersClicked) {
+		restoreLayerStyle(layer);
+	}
+	prevLayersClicked = newLayers.filter(Boolean);
+
+	for (const layer of prevLayersClicked) {
 		layer.setStyle({
 			weight: 3,
 			color: "#e60000",
 			dashArray: "",
 			fillOpacity: 0.3,
 		});
-		info.update(layer.feature.properties.id);
+	}
+	if (prevLayersClicked.length === 1) {
+		info.update(prevLayersClicked[0].feature.properties.id);
+	} else if (prevLayersClicked.length > 1) {
+		info.update(
+			prevLayersClicked.map((layer) => layer.feature.properties.id),
+			heading,
+		);
 	} else {
 		info.update();
 	}
+}
+
+function highlightFeature(layer) {
+	highlightFeatures(layer ? [layer] : []);
 }
 
 function getFeaturesAtLayerPoint(layer: any, point: L.Point): any[] {
@@ -1013,12 +1038,12 @@ export function showMap() {
 		return this.infoDiv;
 	};
 
-	info.update = function (fIds?: string | string[]) {
+	info.update = function (fIds?: string | string[], heading = "Obiekty pod kursorem") {
 		const ids = Array.isArray(fIds) ? fIds : fIds ? [fIds] : [];
 		let info = "";
 		let html = '<div class="info-wrapper">';
 		if (ids.length > 1) {
-			info += '<div class="map-h">Obiekty pod kursorem (' + ids.length + ')</div><br><div class="map-list">';
+			info += '<div class="map-h">' + heading + " (" + ids.length + ')</div><br><div class="map-list">';
 			for (const mapFeatureId of ids) {
 				info += '<div class="map-list-item" data-feature-id="' + mapFeatureId + '">' + getMapFeatureLabel(mapFeatureId) + "</div>";
 			}
